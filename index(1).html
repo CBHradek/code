@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Page Duplicator</title>
+
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      color: #fff;
+      font-family: Arial, Helvetica, sans-serif;
+      padding: 24px;
+    }
+
+    .container {
+      width: min(600px, 100%);
+      text-align: center;
+    }
+
+    h1 {
+      margin-bottom: 10px;
+      font-size: 2rem;
+    }
+
+    p {
+      color: #bbb;
+      line-height: 1.5;
+    }
+
+    .drop-zone {
+      margin-top: 28px;
+      border: 2px dashed #666;
+      border-radius: 14px;
+      padding: 46px 20px;
+      cursor: pointer;
+      transition: 0.2s ease;
+      background: #111;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: #fff;
+      background: #181818;
+    }
+
+    .drop-zone strong {
+      display: block;
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .file-name {
+      margin-top: 16px;
+      color: #fff;
+      min-height: 24px;
+      word-break: break-word;
+    }
+
+    button,
+    .download-link {
+      display: inline-block;
+      margin-top: 18px;
+      border: none;
+      border-radius: 10px;
+      padding: 13px 22px;
+      font-size: 1rem;
+      font-weight: bold;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    button {
+      background: #fff;
+      color: #000;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .download-link {
+      background: #fff;
+      color: #000;
+    }
+
+    .status {
+      margin-top: 18px;
+      color: #bbb;
+      min-height: 24px;
+    }
+
+    .example {
+      margin-top: 30px;
+      padding: 16px;
+      background: #111;
+      border-radius: 10px;
+      font-family: monospace;
+      color: #ddd;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>PDF Page Duplicator</h1>
+
+    <p>
+      Upload a PDF and every page will be duplicated directly after itself.
+    </p>
+
+    <div class="example">
+      1 2 3 4 5 → 1 1 2 2 3 3 4 4 5 5
+    </div>
+
+    <div class="drop-zone" id="dropZone">
+      <strong>Drop PDF here</strong>
+      or click to choose a file
+    </div>
+
+    <input type="file" id="pdfInput" accept="application/pdf,.pdf" />
+
+    <div class="file-name" id="fileName"></div>
+
+    <button id="processButton" disabled>
+      Duplicate Pages
+    </button>
+
+    <div class="status" id="status"></div>
+
+    <div id="downloadArea"></div>
+  </main>
+
+  <script>
+    const { PDFDocument } = PDFLib;
+
+    const input = document.getElementById("pdfInput");
+    const dropZone = document.getElementById("dropZone");
+    const fileName = document.getElementById("fileName");
+    const processButton = document.getElementById("processButton");
+    const status = document.getElementById("status");
+    const downloadArea = document.getElementById("downloadArea");
+
+    let selectedFile = null;
+    let currentDownloadUrl = null;
+
+    function selectFile(file) {
+      if (!file) return;
+
+      if (
+        file.type !== "application/pdf" &&
+        !file.name.toLowerCase().endsWith(".pdf")
+      ) {
+        selectedFile = null;
+        fileName.textContent = "";
+        processButton.disabled = true;
+        status.textContent = "Please select a PDF file.";
+        return;
+      }
+
+      selectedFile = file;
+      fileName.textContent = file.name;
+      processButton.disabled = false;
+      status.textContent = "";
+      downloadArea.innerHTML = "";
+
+      if (currentDownloadUrl) {
+        URL.revokeObjectURL(currentDownloadUrl);
+        currentDownloadUrl = null;
+      }
+    }
+
+    dropZone.addEventListener("click", () => input.click());
+
+    input.addEventListener("change", () => {
+      selectFile(input.files[0]);
+    });
+
+    dropZone.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("dragover");
+    });
+
+    dropZone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      dropZone.classList.remove("dragover");
+
+      const file = event.dataTransfer.files[0];
+      selectFile(file);
+    });
+
+    processButton.addEventListener("click", async () => {
+      if (!selectedFile) return;
+
+      processButton.disabled = true;
+      downloadArea.innerHTML = "";
+      status.textContent = "Processing PDF...";
+
+      try {
+        const inputBytes = await selectedFile.arrayBuffer();
+
+        const sourcePdf = await PDFDocument.load(inputBytes);
+        const outputPdf = await PDFDocument.create();
+
+        const pageCount = sourcePdf.getPageCount();
+
+        for (let i = 0; i < pageCount; i++) {
+          // Copy the same source page twice.
+          const [firstCopy, secondCopy] = await outputPdf.copyPages(
+            sourcePdf,
+            [i, i]
+          );
+
+          outputPdf.addPage(firstCopy);
+          outputPdf.addPage(secondCopy);
+
+          status.textContent =
+            `Processing page ${i + 1} of ${pageCount}...`;
+        }
+
+        const outputBytes = await outputPdf.save();
+
+        const blob = new Blob([outputBytes], {
+          type: "application/pdf"
+        });
+
+        if (currentDownloadUrl) {
+          URL.revokeObjectURL(currentDownloadUrl);
+        }
+
+        currentDownloadUrl = URL.createObjectURL(blob);
+
+        const originalName = selectedFile.name.replace(/\.pdf$/i, "");
+        const outputName = `${originalName}_duplicated.pdf`;
+
+        const link = document.createElement("a");
+        link.href = currentDownloadUrl;
+        link.download = outputName;
+        link.className = "download-link";
+        link.textContent = "Download duplicated PDF";
+
+        downloadArea.appendChild(link);
+
+        status.textContent =
+          `Done: ${pageCount} pages → ${pageCount * 2} pages`;
+      } catch (error) {
+        console.error(error);
+        status.textContent =
+          "Could not process this PDF. It may be encrypted, damaged, or unsupported.";
+      } finally {
+        processButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
