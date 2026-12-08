@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF A4 → 2× A5</title>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <meta name="color-scheme" content="only light">
+  <meta name="theme-color" content="#008080">
+  <style>
+    :root{color-scheme:only light;font-family:Tahoma,"MS Sans Serif",Arial,sans-serif;color:#000;background:#008080}
+    *{box-sizing:border-box}
+    body{margin:0;background:#008080;color:#000;padding:clamp(8px,3vw,32px);min-height:100vh;min-height:100dvh}
+    main{max-width:780px;margin:0 auto;background:#c0c0c0;padding:4px;border:2px solid;border-color:#fff #000 #000 #fff;box-shadow:2px 2px 0 #404040}
+    .titlebar{background:#000080;background:linear-gradient(90deg,#000080,#1084d0);color:#fff;padding:7px 9px;font-weight:bold;font-size:15px;display:flex;align-items:center;gap:8px}
+    .titlebar span{font-size:19px;line-height:1}
+    .content{padding:clamp(12px,3vw,25px)}
+    h1{font-size:clamp(20px,4vw,27px);margin:0 0 8px}
+    p{color:#000;line-height:1.5;font-size:15px}
+    .drop{border:2px solid;border-color:#808080 #fff #fff #808080;background:#fff;padding:24px 12px;text-align:center;cursor:pointer;display:block;margin:18px 0 10px;touch-action:manipulation}
+    .drop.drag{background:#dce8ff;outline:2px dashed #000080;outline-offset:-6px}
+    .drop strong{font-size:17px;display:block;margin:8px 0 4px;color:#000080}
+    .drop span{font-size:13px;color:#404040}
+    .drop:focus-within,.drop:focus-visible,button:focus-visible,select:focus-visible{outline:2px dotted #000080;outline-offset:3px}
+    input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+    .info,.status{border:2px solid;border-color:#808080 #fff #fff #808080;padding:8px;background:#c0c0c0;font-size:13px;overflow-wrap:anywhere;min-height:34px}
+    .settings{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}
+    .setting{flex:1 1 220px;min-width:0;border:1px solid #808080;box-shadow:inset 1px 1px #fff;padding:12px}
+    .setting label{display:block;font-weight:bold;margin-bottom:8px;font-size:14px}
+    select{width:100%;min-height:46px;padding:8px;background:#fff;color:#000;border:2px solid;border-color:#808080 #fff #fff #808080;border-radius:0;font:inherit;font-size:16px}
+    button{display:block;width:100%;background:#c0c0c0;color:#000;font:inherit;font-size:16px;font-weight:bold;border:2px solid;border-color:#fff #000 #000 #fff;box-shadow:inset -1px -1px #808080;min-height:48px;padding:12px;cursor:pointer;border-radius:0;touch-action:manipulation}
+    button:active:not(:disabled){border-color:#000 #fff #fff #000;box-shadow:inset 1px 1px #808080}
+    button:disabled{color:#808080;text-shadow:1px 1px #fff;cursor:not-allowed}
+    .status{margin:12px 0 0}
+    .diagram{border:2px solid;border-color:#808080 #fff #fff #808080;background:#d4d0c8;padding:18px;margin:18px 0;display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1.6fr);align-items:center;gap:12px;text-align:center;font-size:13px}
+    .paper{background:#fff;color:#000;border:1px solid #000;display:flex;align-items:center;justify-content:center;aspect-ratio:210/297;box-shadow:2px 2px #808080;font-weight:bold}
+    .paper.out{aspect-ratio:297/210;display:grid;grid-template-columns:1fr 1fr;gap:0;align-items:stretch}
+    .paper.out>div{display:grid;place-items:center;min-width:0}
+    .paper.out>div+div{border-left:1px dashed #000}
+    small{display:block;margin-top:8px;color:#000;font-size:12px}
+    .foot{font-size:12px;margin:16px 0 0}
+    progress{width:100%;height:18px;margin-top:12px;display:none;accent-color:#000080;border:2px solid;border-color:#808080 #fff #fff #808080;background:#fff;border-radius:0}
+    progress::-webkit-progress-bar{background:#fff}progress::-webkit-progress-value{background:#000080}progress::-moz-progress-bar{background:#000080}
+    .filelist{margin:8px 0}.file-row{display:flex;align-items:center;gap:8px;padding:7px;background:#fff;border:1px solid #808080;margin-bottom:4px}.file-row span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}.file-row button{width:auto;min-height:44px;font-size:13px;padding:8px}.file-row a{color:#000080;overflow-wrap:anywhere;flex:1;padding:12px 4px;font-size:14px}#clear{min-height:44px;font-size:14px}#results:empty{display:none}
+    @media(max-width:480px){.diagram{gap:7px;padding:10px;grid-template-columns:minmax(0,1fr) 18px minmax(0,1.6fr);font-size:11px}.settings{gap:8px}.setting{flex-basis:100%}.content{padding:12px}small{font-size:11px}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="titlebar"><span aria-hidden="true">▣</span> PDF Page Duplicator</div>
+  <div class="content">
+  <h1>PDF → 2× A5 on A4</h1>
+  <p>Upload one or more PDFs. Each source page is fitted twice, side by side, onto a new <strong>A4 landscape</strong> page. A 10-page PDF produces a 10-page PDF ready to print and cut in half.</p>
+  <div class="diagram" aria-label="One portrait PDF page becomes two identical A5 pages side by side on landscape A4">
+    <div><div class="paper">Page 1</div><small>Original page</small></div>
+    <div style="font-size:24px">→</div>
+    <div><div class="paper out"><div>Page 1</div><div>Page 1</div></div><small>A4 landscape (2 identical A5)</small></div>
+  </div>
+  <label class="drop" id="drop" for="file" tabindex="0" role="button">
+    <div style="font-size:30px">📄</div>
+    <strong>Choose PDFs or drop them here</strong>
+    <span>Add multiple files • Multiple pages supported</span>
+  </label>
+  <input id="file" type="file" accept="application/pdf,.pdf" multiple>
+  <div id="info" class="info" aria-live="polite">No PDFs selected</div>
+  <div id="files" class="filelist"></div>
+  <button id="clear" disabled>Clear files</button>
+  <div class="settings">
+    <div class="setting"><label for="fit">Page fitting</label>
+      <select id="fit"><option value="contain">Fit entire page (no cropping)</option><option value="stretch">Fill A5 area (may distort)</option></select>
+    </div>
+    <div class="setting"><label for="margin">Outer margin</label>
+      <select id="margin"><option value="0">None (full A5 size)</option><option value="3">3 mm</option><option value="5">5 mm</option><option value="10">10 mm</option></select>
+    </div>
+  </div>
+  <button id="convert" disabled>Convert all PDFs</button>
+  <div id="results" class="filelist" aria-live="polite"></div>
+  <progress id="progress" max="100" value="0"></progress>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <p class="foot">Everything is processed inside your browser; your PDF is not uploaded to a server. Works on GitHub Pages. For precise A5 printing choose <strong>Actual size / 100%</strong> in your printer settings, not “fit to page”.</p>
+  </div>
+</main>
+<script>
+  // Load the PDF engine on demand from the pinned CDN script.
+
+  const A4_WIDTH = 841.88976378; // 297 mm in PDF points
+  const A4_HEIGHT = 595.27559055; // 210 mm in PDF points
+  const mmToPt = mm => mm * 72 / 25.4;
+  const fileInput = document.getElementById('file');
+  const drop = document.getElementById('drop');
+  const info = document.getElementById('info');
+  const button = document.getElementById('convert');
+  const status = document.getElementById('status');
+  const progress = document.getElementById('progress');
+  const filesBox = document.getElementById('files');
+  const resultsBox = document.getElementById('results');
+  const clear = document.getElementById('clear');
+  let selected = [], busy = false, urls = [];
+  function resetResults() {
+    urls.forEach(url => URL.revokeObjectURL(url)); urls = [];
+    resultsBox.replaceChildren(); progress.style.display = 'none'; status.textContent = '';
+  }
+  function renderFiles() {
+    filesBox.replaceChildren();
+    info.textContent = selected.length ? `${selected.length} PDF file(s) selected` : 'No PDFs selected';
+    selected.forEach((file, i) => {
+      const row = document.createElement('div'); row.className = 'file-row';
+      const name = document.createElement('span'); name.textContent = `${file.name} (${(file.size/1048576).toFixed(2)} MB)`;
+      const remove = document.createElement('button'); remove.textContent = 'Remove'; remove.disabled = busy;
+      remove.addEventListener('click', () => { if (!busy) { selected.splice(i,1); resetResults(); renderFiles(); } });
+      row.append(name,remove); filesBox.append(row);
+    });
+    button.disabled = busy || !selected.length; clear.disabled = busy || !selected.length; fileInput.disabled = busy;
+  }
+  function addFiles(files) {
+    if (busy) return;
+    const valid = Array.from(files).filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+    if (!valid.length) return;
+    selected.push(...valid); resetResults(); renderFiles();
+  }
+  drop.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if(!busy) fileInput.click(); } });
+  fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
+  clear.addEventListener('click', () => { if(!busy) { selected=[]; resetResults(); renderFiles(); } });
+  ['dragenter','dragover'].forEach(event => drop.addEventListener(event, e => {e.preventDefault(); if(!busy) drop.classList.add('drag');}));
+  ['dragleave','drop'].forEach(event => drop.addEventListener(event, e => {e.preventDefault();drop.classList.remove('drag');}));
+  drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+  function addDownload(blob, filename, label) {
+    const url = URL.createObjectURL(blob); urls.push(url);
+    const row = document.createElement('div'); row.className='file-row';
+    const link = document.createElement('a'); link.href=url; link.download=filename; link.textContent=label || 'Download '+filename;
+    row.append(link); resultsBox.append(row);
+  }
+  button.addEventListener('click', async () => {
+    if (busy || !selected.length) return;
+    resetResults(); busy=true; renderFiles();
+    progress.style.display='block'; progress.value=0;
+    const margin=mmToPt(Number(document.getElementById('margin').value));
+    const fit=document.getElementById('fit').value;
+    const halfWidth=A4_WIDTH/2, innerWidth=halfWidth-2*margin, innerHeight=A4_HEIGHT-2*margin;
+    const completed=[], failures=[], names=new Set();
+    try {
+      if(!window.PDFLib) throw new Error('PDF engine could not load. Check your internet connection and reload.');
+      const {PDFDocument}=window.PDFLib;
+      for(let f=0; f<selected.length; f++) {
+        const file=selected[f];
+        try {
+          status.textContent=`Reading file ${f+1}/${selected.length}: ${file.name}`;
+          const source=await PDFDocument.load(await file.arrayBuffer());
+          const out=await PDFDocument.create();
+          const total=source.getPageCount();
+          if(!total) throw new Error('PDF contains no pages.');
+          for(let i=0;i<total;i++) {
+            const [embedded]=await out.embedPages([source.getPage(i)]);
+            const page=out.addPage([A4_WIDTH,A4_HEIGHT]);
+            const scale=Math.min(innerWidth/embedded.width,innerHeight/embedded.height);
+            const width=fit==='stretch'?innerWidth:embedded.width*scale;
+            const height=fit==='stretch'?innerHeight:embedded.height*scale;
+            const x=(halfWidth-width)/2, y=(A4_HEIGHT-height)/2;
+            page.drawPage(embedded,{x,y,width,height});
+            page.drawPage(embedded,{x:x+halfWidth,y,width,height});
+            progress.value=100*(f+0.9*(i+1)/total)/selected.length;
+            status.textContent=`File ${f+1}/${selected.length}: ${file.name} — page ${i+1}/${total}`;
+            if(i%3===0) await new Promise(resolve=>setTimeout(resolve,0));
+          }
+          const bytes=await out.save();
+          const base=file.name.replace(/\.pdf$/i,'')+'_2xA5_landscape';
+          let name=base+'.pdf', n=2; while(names.has(name.toLowerCase())) name=base+'_'+n+++'.pdf';
+          names.add(name.toLowerCase());
+          const blob=new Blob([bytes],{type:'application/pdf'});
+          completed.push({name,blob}); addDownload(blob,name);
+        } catch(error) { failures.push(`${file.name}: ${error.message}`); }
+        progress.value=100*(f+1)/selected.length;
+      }
+      if(completed.length>1 && window.JSZip) {
+        status.textContent='Preparing ZIP archive…';
+        try {
+          const zip=new JSZip();
+          for(const item of completed) zip.file(item.name,await item.blob.arrayBuffer());
+          const archive=await zip.generateAsync({type:'blob',compression:'STORE'});
+          addDownload(archive,'converted_PDFs.zip','Download ALL PDFs (ZIP)');
+          resultsBox.prepend(resultsBox.lastElementChild);
+        } catch(error) { failures.push('ZIP creation failed; individual downloads remain available.'); }
+      } else if(completed.length>1) failures.push('ZIP library unavailable; use individual downloads.');
+      status.textContent=`Finished: ${completed.length}/${selected.length} PDFs converted. `+(failures.length?failures.join(' | '):'Choose a download above.');
+    } catch(error) {status.textContent='Error: '+error.message;}
+    finally {busy=false;renderFiles();}
+  });
+</script>
+</body>
+</html>
